@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { treaty } from "@elysiajs/eden";
 import { createClient } from "../src/client";
-import { cheapestWindow, orePerKwh } from "../src/price";
+import { cheapestWindow, hourTones, orePerKwh } from "../src/price";
 import type { Day, Forecast } from "../src/schema";
 import { createApi, forecastSource } from "../src/server";
 
@@ -66,6 +66,13 @@ describe("cheapest window", () => {
     const plan = cheapestWindow(flat(-20).with(4, -80), { ...all, hours: 1 }, 1);
     expect(plan).toMatchObject({ start: 4, cost: -8 });
   });
+});
+
+test("hours are ranked within the day, and a level day has no cheap or dear hours", () => {
+  expect(hourTones([10, 50, 100])).toEqual(["cheap", "normal", "dear"]);
+  expect(hourTones([-30, 0, 5])).toEqual(["cheap", "dear", "dear"]);
+  expect(hourTones([100, 102, 105])).toEqual(["normal", "normal", "normal"]);
+  expect(hourTones([0, 0, 0])).toEqual(["normal", "normal", "normal"]);
 });
 
 test("EUR/MWh converts to øre/kWh", () => {

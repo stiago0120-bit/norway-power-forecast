@@ -28,12 +28,11 @@ function Main() {
 }
 
 const Loading = () => (
-  <Container maxW="4xl" py="5" aria-busy="true" aria-label="Loading">
+  <Container maxW="6xl" py="10" aria-busy="true" aria-label="Loading">
     <Stack gap="6">
-      <Skeleton h="8" w="40" />
-      <Skeleton h="10" />
-      <Skeleton h="24" w="64" />
-      <Skeleton h="72" />
+      <Skeleton h="12" w="72" />
+      <Skeleton h="32" />
+      <Skeleton h="96" />
     </Stack>
   </Container>
 );

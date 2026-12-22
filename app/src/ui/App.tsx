@@ -1,32 +1,37 @@
 import {
+  Badge,
   Box,
+  Card,
   Container,
-  DataList,
   Flex,
+  Grid,
   Heading,
   HStack,
   Icon,
+  IconButton,
   Link,
   Progress,
-  RadioCard,
+  SegmentGroup,
+  SimpleGrid,
   Stack,
+  Stat,
   Switch,
-  Tabs,
   Text,
 } from "@chakra-ui/react";
+import { useTheme } from "next-themes";
 import { type ReactNode, useState } from "react";
-import { average, bestKnown, cheapestWindow, orePerKwh, type Window } from "../price";
+import { LuMoon, LuSun, LuZap } from "react-icons/lu";
+import { average, bestKnown, cheapestWindow, hourTones, orePerKwh, type Window } from "../price";
 import type { Forecast, Zone, ZoneId } from "../schema";
 import { Accuracy } from "./Accuracy";
+import { type Key, Legend } from "./Axis";
 import { clock, dayName, modelName, number, osloDate, percent } from "./format";
+import { HourChart } from "./HourChart";
 import { Planner } from "./Planner";
-import { type Key, Legend, RangeChart } from "./RangeChart";
+import { ZoneCards } from "./ZoneCards";
 
 const REPO = "https://github.com/stiago0120-bit/norway-power-forecast";
-const HOUR_LABELS = [0, 3, 6, 9, 12, 15, 18, 21, 24].map((at) => ({
-  at,
-  text: String(at).padStart(2, "0"),
-}));
+const CONFIDENCE = { High: "green", Medium: "yellow", Low: "orange" };
 
 function savedZone(data: Forecast): ZoneId {
   const saved = localStorage.getItem("zone");
@@ -36,248 +41,293 @@ function savedZone(data: Forecast): ZoneId {
 export function App({ data }: { data: Forecast }) {
   const [id, setId] = useState<ZoneId>(() => savedZone(data));
   const [vat, setVat] = useState(true);
-  const [window, setWindow] = useState<Window>({ hours: 4, kwh: 20, from: 0, to: 24 });
-  const zone = data.zones[id];
-  const days = zone.days.slice(-4);
+  const [window, setWindow] = useState<Window>({ hours: 5, kwh: 40, from: 0, to: 24 });
   const [picked, setPicked] = useState(osloDate(1));
+  const [hour, setHour] = useState<number | null>(null);
+  const zone = data.zones[id];
+  const days = zone.days.slice(-3);
   const day = days.find((d) => d.day === picked) ?? days.at(-1);
   if (!day) return null;
 
   const factor = orePerKwh(data.nok_per_eur, vat ? zone.vat : 0);
   const ore = (price: number) => number(price * factor);
-  const scaled = (prices: number[]) => prices.map((p) => p * factor);
   const prices = bestKnown(day);
   const settled = day.actual !== null;
   const mean = settled ? average(prices) : day.mean;
-  const cheapest = prices.indexOf(Math.min(...prices));
-  const dearest = prices.indexOf(Math.max(...prices));
+  const [lowest, highest] = [Math.min(...prices), Math.max(...prices)];
   const plan = cheapestWindow(prices, window, factor);
   const score = data.scores.zones[id];
   const name = dayName(day.day);
+  const flat = hourTones(prices).every((t) => t === "normal");
 
-  const facts: [string, string][] = [
-    ["Cheapest hour", `${clock(cheapest)}, ${ore(Math.min(...prices))} øre`],
-    ["Dearest hour", `${clock(dearest)}, ${ore(Math.max(...prices))} øre`],
-    ...(settled
-      ? []
-      : ([
-          ["Confidence", zone.confidence],
-          ["Typical error per hour", `${ore(zone.typical_error)} øre`],
-        ] satisfies [string, string][])),
-    ["Reservoirs", `${percent(zone.reservoir[0] ?? 0)} full`],
-  ];
   const keys: Key[] = [
-    ...(settled ? [{ label: "Actual price", color: "chart.actual" }] : []),
-    { label: "Forecast", color: "brand.solid" },
-    { label: "50% range", color: "chart.band50", area: true },
-    { label: "80% range", color: "chart.band80", area: true },
-    { label: "Cheapest window", color: "brand.solid", area: true, opacity: 0.25 },
+    ...(flat
+      ? [{ label: "Similar price all day", color: "price.normal" }]
+      : [
+          { label: "Cheap", color: "price.cheap" },
+          { label: "Middle", color: "price.normal" },
+          { label: "Expensive", color: "price.dear" },
+        ]),
+    { label: settled ? "Model forecast" : "80% range", color: "fg", line: true },
+    { label: "Best time to use power", color: "colorPalette.muted" },
   ];
+  const readout =
+    hour === null
+      ? "Point at an hour for details"
+      : [
+          `${clock(hour)} to ${clock(hour + 1)}:`,
+          settled && `price ${ore(prices[hour] ?? 0)},`,
+          `forecast ${ore(day.forecast[hour] ?? 0)},`,
+          `80% range ${ore(day.q10[hour] ?? 0)} to ${ore(day.q90[hour] ?? 0)} øre`,
+        ]
+          .filter(Boolean)
+          .join(" ");
 
   return (
-    <Container maxW="4xl" py="5">
-      <Flex as="header" justify="space-between" align="center" wrap="wrap" gap="3" mb="7">
-        <HStack fontWeight="bold" textStyle="lg">
-          <Icon color="brand.fg" boxSize="5">
-            <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <path d="M9 1 3 9h4l-1 6 7-9H9z" />
-            </svg>
-          </Icon>
-          Powercast
-        </HStack>
-        <HStack as="nav" gap="5">
-          <Link href="#accuracy">Accuracy</Link>
-          <Link href="report.html">Report</Link>
-          <Link href={REPO}>Code</Link>
-        </HStack>
-      </Flex>
-
-      <Stack as="main" gap="14">
-        <Box as="section">
-          <RadioCard.Root
-            size="sm"
-            variant="solid"
-            value={id}
-            onValueChange={({ value }) => {
-              if (!value) return;
-              setId(value as ZoneId);
-              localStorage.setItem("zone", value);
-            }}
-          >
-            <RadioCard.Label srOnly>Price zone</RadioCard.Label>
-            <Flex wrap="wrap" gap="2">
-              {Object.entries(data.zones).map(([key, z]) => (
-                <RadioCard.Item key={key} value={key} flex="none" cursor="pointer">
-                  <RadioCard.ItemHiddenInput />
-                  <RadioCard.ItemControl py="2" px="3" gap="2" alignItems="baseline">
-                    <RadioCard.ItemText>{z.city}</RadioCard.ItemText>
-                    <Text textStyle="xs" opacity={0.75}>
-                      {key}
-                    </Text>
-                  </RadioCard.ItemControl>
-                </RadioCard.Item>
-              ))}
-            </Flex>
-          </RadioCard.Root>
-
-          <Flex justify="space-between" align="center" wrap="wrap" gap="3" mt="4">
-            <Tabs.Root value={day.day} onValueChange={({ value }) => setPicked(value)} size="sm">
-              <Tabs.List>
-                {days.map((d) => (
-                  <Tabs.Trigger
-                    key={d.day}
-                    value={d.day}
-                    aria-controls="day"
-                    px={{ base: "2", md: "4" }}
-                  >
-                    {dayName(d.day).short}
-                    {!d.actual && (
-                      <Text as="span" textStyle="xs" color="fg.muted" hideBelow="sm">
-                        forecast
-                      </Text>
-                    )}
-                  </Tabs.Trigger>
-                ))}
-              </Tabs.List>
-            </Tabs.Root>
-            <Switch.Root checked={vat} onCheckedChange={({ checked }) => setVat(checked)}>
-              <Switch.HiddenInput />
-              <Switch.Control />
-              <Switch.Label>Include VAT</Switch.Label>
-            </Switch.Root>
-          </Flex>
-
-          <Box id="day" role="tabpanel" aria-label={name.long}>
-            <Flex justify="space-between" wrap="wrap" gap="6" my="6">
-              <Box>
-                <Heading as="h1" size="md">
-                  {name.long} in {zone.city}
+    <>
+      <TopBar />
+      <Container maxW="6xl" py={{ base: "6", md: "10" }}>
+        <Stack as="main" gap={{ base: "10", md: "14" }}>
+          <Stack gap="5">
+            <Flex justify="space-between" align="end" wrap="wrap" gap="4">
+              <Stack gap="1">
+                <Heading as="h1" size={{ base: "3xl", md: "4xl" }} letterSpacing="tight">
+                  {name.short}'s electricity price
                 </Heading>
-                <Text
-                  fontSize={{ base: "4xl", md: "5xl" }}
-                  fontWeight="bold"
-                  lineHeight="1.2"
-                  letterSpacing="tight"
+                <Text color="fg.muted">
+                  {name.date}. {settled ? "Set by the auction." : "Forecast before the auction."}
+                </Text>
+              </Stack>
+              <HStack gap="4" wrap="wrap">
+                <Switch.Root
+                  size="sm"
+                  checked={vat}
+                  onCheckedChange={({ checked }) => setVat(checked)}
                 >
-                  {ore(mean)}{" "}
-                  <Text
-                    as="span"
-                    textStyle="md"
-                    fontWeight="normal"
-                    letterSpacing="normal"
-                    color="fg.muted"
-                  >
-                    øre/kWh on average
-                  </Text>
-                </Text>
-                <Text color="fg.muted" textStyle="sm">
-                  {settled
-                    ? `The price is set. From data available before the auction the model says ${ore(day.mean)}, ${ore(Math.abs(day.mean - mean))} øre too ${day.mean > mean ? "high" : "low"}.`
-                    : `80% likely to land between ${ore(day.mean_low)} and ${ore(day.mean_high)}.`}
-                </Text>
-              </Box>
-              <DataList.Root orientation="horizontal" gap="1.5" minW="64">
-                {facts.map(([label, value]) => (
-                  <DataList.Item key={label} justifyContent="space-between">
-                    <DataList.ItemLabel>{label}</DataList.ItemLabel>
-                    <DataList.ItemValue flex="none" fontWeight="semibold">
-                      {value}
-                    </DataList.ItemValue>
-                  </DataList.Item>
-                ))}
-              </DataList.Root>
+                  <Switch.HiddenInput />
+                  <Switch.Control />
+                  <Switch.Label>Include VAT</Switch.Label>
+                </Switch.Root>
+                <SegmentGroup.Root
+                  aria-label="Day"
+                  value={day.day}
+                  onValueChange={({ value }) => value && setPicked(value)}
+                >
+                  <SegmentGroup.Indicator />
+                  <SegmentGroup.Items
+                    items={days.map((d) => ({ value: d.day, label: dayName(d.day).short }))}
+                  />
+                </SegmentGroup.Root>
+              </HStack>
             </Flex>
-            <Legend keys={keys} />
-            <RangeChart
-              title={`Hourly price in ${zone.city}, ${name.long}, øre/kWh`}
-              shape="steps"
-              low={scaled(day.q10)}
-              high={scaled(day.q90)}
-              innerLow={scaled(day.q25)}
-              innerHigh={scaled(day.q75)}
-              forecast={scaled(day.forecast)}
-              actual={scaled(day.actual ?? [])}
-              labels={HOUR_LABELS}
-              highlight={plan}
-              describe={(h) =>
-                [
-                  `${clock(h)} to ${clock(h + 1)}:`,
-                  day.actual && `price ${ore(day.actual[h] ?? 0)},`,
-                  `forecast ${ore(day.forecast[h] ?? 0)},`,
-                  `80% range ${ore(day.q10[h] ?? 0)} to ${ore(day.q90[h] ?? 0)} øre/kWh`,
-                ]
-                  .filter(Boolean)
-                  .join(" ")
-              }
+            <ZoneCards
+              data={data}
+              day={day.day}
+              vat={vat}
+              value={id}
+              onChange={(next) => {
+                setId(next);
+                localStorage.setItem("zone", next);
+              }}
             />
-          </Box>
-        </Box>
 
-        <Planner
-          value={window}
-          onChange={setWindow}
-          plan={plan}
-          note={
-            settled
-              ? "Based on prices already set for this day."
-              : `Based on the forecast. In testing, running in the 4 hours the forecast ranked cheapest captured ${percent(score.saving / score.saving_perfect)} of the saving possible in ${zone.city} with perfect knowledge.`
-          }
-        />
-        <Accuracy data={data} zone={id} vat={vat} />
-        <Method zone={zone} />
-      </Stack>
+            <Grid templateColumns={{ base: "minmax(0, 1fr)", lg: "minmax(0, 2fr) 1fr" }} gap="4">
+              <Card.Root>
+                <Card.Header>
+                  <HStack justify="space-between" wrap="wrap">
+                    <Card.Title as="h2">{zone.city}, hour by hour</Card.Title>
+                    {settled ? (
+                      <Badge colorPalette="gray">Price set</Badge>
+                    ) : (
+                      <Badge colorPalette={CONFIDENCE[zone.confidence]}>
+                        {zone.confidence} confidence
+                      </Badge>
+                    )}
+                  </HStack>
+                </Card.Header>
+                <Card.Body gap="5">
+                  <SimpleGrid columns={{ base: 2, md: 4 }} gap="4">
+                    <Fact
+                      label="Average"
+                      value={ore(mean)}
+                      help={
+                        settled
+                          ? `model said ${ore(day.mean)}`
+                          : `80% likely ${ore(day.mean_low)} to ${ore(day.mean_high)}`
+                      }
+                    />
+                    <Fact
+                      label="Cheapest"
+                      value={ore(lowest)}
+                      help={`at ${clock(prices.indexOf(lowest))}`}
+                    />
+                    <Fact
+                      label="Most expensive"
+                      value={ore(highest)}
+                      help={`at ${clock(prices.indexOf(highest))}`}
+                    />
+                    {settled ? (
+                      <Fact
+                        label="Model missed by"
+                        value={ore(Math.abs(day.mean - mean))}
+                        help={`too ${day.mean > mean ? "high" : "low"} on the average`}
+                      />
+                    ) : (
+                      <Fact
+                        label="Typical miss"
+                        value={ore(zone.typical_error)}
+                        help="per hour on days like this"
+                      />
+                    )}
+                  </SimpleGrid>
+                  <Legend keys={keys} />
+                  <Box>
+                    <HourChart
+                      day={day}
+                      factor={factor}
+                      title={`Price per hour in ${zone.city}, ${name.date}, øre/kWh`}
+                      plan={plan}
+                      selected={hour}
+                      onSelect={setHour}
+                    />
+                    <Text textStyle="sm" color="fg.muted" minH="6" mt="2">
+                      {readout}
+                    </Text>
+                  </Box>
+                </Card.Body>
+              </Card.Root>
+              <Planner
+                value={window}
+                onChange={setWindow}
+                plan={plan}
+                note={
+                  settled
+                    ? "Based on prices already set for this day."
+                    : `Based on the forecast. In testing, using the 4 hours it ranked cheapest gave ${percent(score.saving / score.saving_perfect)} of the largest possible saving in ${zone.city}.`
+                }
+              />
+            </Grid>
+          </Stack>
+
+          <Accuracy data={data} zone={id} vat={vat} />
+          <Method zone={zone} />
+        </Stack>
+      </Container>
       <Footer issued={data.issued} />
-    </Container>
+    </>
+  );
+}
+
+function Fact({ label, value, help }: { label: string; value: string; help: string }) {
+  return (
+    <Stat.Root>
+      <Stat.Label>{label}</Stat.Label>
+      <Stat.ValueText alignItems="baseline">
+        {value}
+        <Stat.ValueUnit>øre</Stat.ValueUnit>
+      </Stat.ValueText>
+      <Stat.HelpText>{help}</Stat.HelpText>
+    </Stat.Root>
+  );
+}
+
+function TopBar() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
+  return (
+    <Box
+      as="header"
+      position="sticky"
+      top="0"
+      zIndex="docked"
+      bg="bg.panel"
+      borderBottomWidth="1px"
+    >
+      <Container maxW="6xl">
+        <Flex h="14" align="center" justify="space-between">
+          <HStack fontWeight="bold" textStyle="lg" gap="2">
+            <Flex boxSize="7" rounded="md" bg="colorPalette.solid" align="center" justify="center">
+              <Icon color="colorPalette.contrast" size="sm">
+                <LuZap />
+              </Icon>
+            </Flex>
+            Powercast
+          </HStack>
+          <HStack as="nav" gap={{ base: "3", md: "5" }} textStyle="sm">
+            <Link href="#accuracy">Accuracy</Link>
+            <Link href="report.html">Report</Link>
+            <Link href={REPO}>Code</Link>
+            <IconButton
+              size="sm"
+              variant="ghost"
+              aria-label={dark ? "Use light mode" : "Use dark mode"}
+              onClick={() => setTheme(dark ? "light" : "dark")}
+            >
+              {dark ? <LuSun /> : <LuMoon />}
+            </IconButton>
+          </HStack>
+        </Flex>
+      </Container>
+    </Box>
   );
 }
 
 function Method({ zone }: { zone: Zone }) {
   const weights = Object.entries(zone.weights).sort(([, a], [, b]) => b - a);
   return (
-    <Box as="section">
-      <Heading as="h2" size="xl" mb="3">
-        How it works
-      </Heading>
-      <Text mb="3">
-        Norway's power prices are set once a day in an auction at noon, and published around 13:00
-        for the next day. Powercast forecasts the first day that has not been auctioned yet. Six
-        models each make a forecast from past prices, prices in Germany, Denmark and the
-        Netherlands, reservoir levels, and weather forecasts. They are weighted by how well they
-        have done lately. The range comes from the size of past errors and is checked against what
-        happened.
-      </Text>
-      <Text mb="6">
-        Prices exclude grid tariffs, supplier fees and government support.{" "}
-        <Link href="report.html" variant="underline" color="brand.fg">
-          Read the full report.
-        </Link>
-      </Text>
-      <Text color="fg.muted" textStyle="sm" mb="2">
-        How much each model counts in {zone.city} now
-      </Text>
-      <Stack gap="2">
-        {weights.map(([model, weight]) => (
-          <Progress.Root key={model} value={weight * 100} size="sm">
-            <HStack gap="4">
-              <Progress.Label w="40" flex="none" fontWeight="normal">
-                {modelName(model)}
-              </Progress.Label>
-              <Progress.Track flex="1">
-                <Progress.Range />
-              </Progress.Track>
-              <Progress.ValueText w="10" textAlign="end">
-                {percent(weight)}
-              </Progress.ValueText>
-            </HStack>
-          </Progress.Root>
-        ))}
+    <SimpleGrid as="section" columns={{ base: 1, lg: 2 }} gap={{ base: "6", lg: "10" }}>
+      <Stack gap="3">
+        <Heading as="h2" size="2xl">
+          How it works
+        </Heading>
+        <Text>
+          Norway's power prices are set once a day in an auction at noon, and published around 13:00
+          for the next day. Powercast forecasts the first day that has not been auctioned yet.
+        </Text>
+        <Text>
+          Six models each make a forecast from past prices, prices in Germany, Denmark and the
+          Netherlands, reservoir levels, and weather forecasts. They are weighted by how well they
+          have done lately. The range comes from the size of past errors and is checked against what
+          happened.
+        </Text>
+        <Text>
+          Prices exclude grid tariffs, supplier fees and government support.{" "}
+          <Link href="report.html" variant="underline" colorPalette="blue">
+            Read the full report.
+          </Link>
+        </Text>
       </Stack>
-    </Box>
+      <Card.Root>
+        <Card.Header>
+          <Card.Title as="h3">How much each model counts in {zone.city}</Card.Title>
+          <Card.Description>
+            Reservoirs there are {percent(zone.reservoir[0] ?? 0)} full.
+          </Card.Description>
+        </Card.Header>
+        <Card.Body gap="3">
+          {weights.map(([model, weight]) => (
+            <Progress.Root key={model} value={weight * 100} size="sm">
+              <HStack gap="4">
+                <Progress.Label w="40" flex="none" fontWeight="normal">
+                  {modelName(model)}
+                </Progress.Label>
+                <Progress.Track flex="1" rounded="full">
+                  <Progress.Range />
+                </Progress.Track>
+                <Progress.ValueText w="10" textAlign="end">
+                  {percent(weight)}
+                </Progress.ValueText>
+              </HStack>
+            </Progress.Root>
+          ))}
+        </Card.Body>
+      </Card.Root>
+    </SimpleGrid>
   );
 }
 
 const Source = ({ href, children }: { href: string; children: ReactNode }) => (
-  <Link href={href} variant="underline" color="brand.fg">
+  <Link href={href} variant="underline">
     {children}
   </Link>
 );
@@ -289,18 +339,23 @@ function Footer({ issued }: { issued: string }) {
     timeZone: "Europe/Oslo",
   });
   return (
-    <Stack as="footer" gap="3" mt="14" py="6" borderTopWidth="1px" color="fg.muted" textStyle="sm">
-      <Text>
-        Electricity prices from{" "}
-        <Source href="https://www.hvakosterstrommen.no">Hva koster strømmen.no</Source>.
-        Neighbouring prices from Bundesnetzagentur |{" "}
-        <Source href="https://www.smard.de">SMARD.de</Source> via{" "}
-        <Source href="https://energy-charts.info">Energy-Charts</Source> (CC BY 4.0). Reservoir
-        levels from <Source href="https://www.nve.no">NVE</Source>. Weather from{" "}
-        <Source href="https://open-meteo.com">Open-Meteo</Source> (CC BY 4.0).
-      </Text>
-      <Text>Updated {updated} Oslo time.</Text>
-      <Text>A forecast, not advice. By Santiago Jensen Castellanos.</Text>
-    </Stack>
+    <Box as="footer" bg="bg.panel" borderTopWidth="1px" color="fg.muted" textStyle="sm">
+      <Container maxW="6xl" py="8">
+        <Stack gap="2">
+          <Text>
+            Updated {updated} Oslo time. A forecast, not advice. By Santiago Jensen Castellanos.
+          </Text>
+          <Text>
+            Electricity prices from{" "}
+            <Source href="https://www.hvakosterstrommen.no">Hva koster strømmen.no</Source>.
+            Neighbouring prices from Bundesnetzagentur |{" "}
+            <Source href="https://www.smard.de">SMARD.de</Source> via{" "}
+            <Source href="https://energy-charts.info">Energy-Charts</Source> (CC BY 4.0). Reservoir
+            levels from <Source href="https://www.nve.no">NVE</Source>. Weather from{" "}
+            <Source href="https://open-meteo.com">Open-Meteo</Source> (CC BY 4.0).
+          </Text>
+        </Stack>
+      </Container>
+    </Box>
   );
 }

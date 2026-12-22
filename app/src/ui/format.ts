@@ -12,14 +12,15 @@ export function osloDate(offset = 0): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function dayName(iso: string): { short: string; long: string } {
+/** `short` is relative where possible: "Today", "Tomorrow", or the weekday. */
+export function dayName(iso: string): { short: string; date: string } {
   const format = (options: Intl.DateTimeFormatOptions) =>
     new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
-  const date = format({ weekday: "long", day: "numeric", month: "long" });
   const relative = ["Yesterday", "Today", "Tomorrow"][[-1, 0, 1].map(osloDate).indexOf(iso)];
-  return relative
-    ? { short: relative, long: `${relative}, ${date}` }
-    : { short: format({ weekday: "long" }), long: date };
+  return {
+    short: relative ?? format({ weekday: "long" }),
+    date: format({ weekday: "long", day: "numeric", month: "long" }),
+  };
 }
 
 /** "LEAR 120d" is the internal name of a sparse regression on 120 days. */

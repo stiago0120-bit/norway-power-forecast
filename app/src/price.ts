@@ -26,3 +26,17 @@ export function cheapestWindow(
   const nok = (price: number) => (price * factor * kwh) / 100;
   return { start, end: start + hours, cost: nok(lowest), usual: nok(average(prices)) };
 }
+
+export type Tone = "cheap" | "normal" | "dear";
+
+/** Each hour against the day's own span. A day with almost level prices has no cheap or dear hours. */
+export function hourTones(prices: number[]): Tone[] {
+  const low = Math.min(...prices);
+  const span = Math.max(...prices) - low;
+  const level = span < 0.1 * Math.abs(average(prices));
+  return prices.map((p) => {
+    if (level || span === 0) return "normal";
+    const place = (p - low) / span;
+    return place <= 1 / 3 ? "cheap" : place >= 2 / 3 ? "dear" : "normal";
+  });
+}
