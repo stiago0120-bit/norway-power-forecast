@@ -6,4 +6,6 @@ __pycache__/
 build/
 .pytest_cache/
 .ruff_cache/
-web/data.json
+node_modules/
+app/dist/
+app/data.json

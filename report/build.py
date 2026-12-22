@@ -19,7 +19,7 @@ from powercast.forecast import CITIES
 matplotlib.use("svg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-WEB = Path("web")
+WEB = Path("app/public")
 TEST_END = "2026-12-23"
 ACCENT, WARM, GREY = "#0b6e69", "#c2410c", "#9aa8a5"
 plt.rcParams.update(
@@ -204,7 +204,7 @@ PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Forecasting tomorrow's electricity price in Norway</title>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="report.css"></head>
+<link rel="stylesheet" href="report.css"></head>
 <body><header><a class="brand" href="./"><svg viewBox="0 0 16 16" aria-hidden="true">
 <path d="M9 1 3 9h4l-1 6 7-9H9z"/></svg>Powercast</a></header>
 <main class="report">{body}</main></body></html>

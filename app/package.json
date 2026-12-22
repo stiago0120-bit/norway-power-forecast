@@ -1,0 +1,31 @@
+{
+  "name": "powercast-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run build && bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "build": "bun src/build.ts",
+    "export": "bun src/export.ts",
+    "check": "tsc --noEmit && biome check .",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@chakra-ui/react": "^3.38.0",
+    "@elysiajs/eden": "^1.4.9",
+    "@elysiajs/openapi": "^1.4.17",
+    "@elysiajs/static": "^1.4.12",
+    "@emotion/react": "^11.14.0",
+    "elysia": "^1.4.34",
+    "next-themes": "^0.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
+  "files": { "includes": ["src/**", "test/**", "*.json", "!data.json"] },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 }
+}

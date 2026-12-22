@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["web/**", "powercast/**", ".github/workflows/forecast.yml"]
+    paths: ["app/**", "powercast/**", ".github/workflows/forecast.yml"]
 
 permissions:
   contents: write
@@ -44,9 +44,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add forecasts
           git diff --cached --quiet || (git commit -qm "Log forecast" && git pull -q --rebase && git push -q)
+      - uses: oven-sh/setup-bun@v2
+      - name: Build the app
+        working-directory: app
+        run: bun install --frozen-lockfile && bun run export
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web
+          path: app/dist
       - id: deploy
         uses: actions/deploy-pages@v4

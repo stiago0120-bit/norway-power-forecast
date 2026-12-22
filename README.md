@@ -4,7 +4,7 @@
 
 ### [Open the live app](https://stiago0120-bit.github.io/norway-power-forecast/) · [Read the report](https://stiago0120-bit.github.io/norway-power-forecast/report.html)
 
-![Average error per model](web/figures/models.svg)
+![Average error per model](app/public/figures/models.svg)
 
 ## Results
 
@@ -26,7 +26,8 @@ Tested on 721 days (January 2025 to December 2026) that were not used for tuning
 2. **Six models.** Three sparse regressions (LEAR), a Bayesian dynamic linear model, gradient boosting and a neural network.
 3. **Combination.** Models are weighted by their recent accuracy, for each zone and hour.
 4. **Uncertainty.** Error size is modelled from recent errors, model disagreement and a hidden Markov model, then calibrated with adaptive conformal prediction.
-5. **Automation.** GitHub Actions refits everything, publishes the app and commits each forecast to [`forecasts/`](forecasts) before its auction, so the live record can be checked.
+5. **App.** TypeScript on Bun: an Elysia API with validated, typed routes and a Chakra UI front end that shares its types. The public site is a static export of the same app.
+6. **Automation.** GitHub Actions refits everything, publishes the app and commits each forecast to [`forecasts/`](forecasts) before its auction, so the live record can be checked.
 
 ## Run it
 
@@ -35,9 +36,16 @@ Needs [uv](https://docs.astral.sh/uv/).
 ```sh
 uv run python -m powercast.data       # download the data (about 8 minutes)
 uv run python -m powercast.backtest   # replay July 2023 to today (about 30 minutes on 10 cores)
-uv run python -m powercast.forecast   # forecast the next day and write web/data.json
-python3 -m http.server -d web         # open the app
+uv run python -m powercast.forecast   # forecast the next day and write app/data.json
 uv run pytest                         # tests
+```
+
+The app needs [Bun](https://bun.sh). Without a local forecast it reads the published one, so this also works on its own:
+
+```sh
+cd app && bun install
+bun run dev                           # http://localhost:3000, API docs at /openapi
+bun test
 ```
 
 To skip the first two steps, download `power.duckdb.zst` from the [state release](https://github.com/stiago0120-bit/norway-power-forecast/releases/tag/state) and unpack it with `zstd -d`.
@@ -49,7 +57,9 @@ To skip the first two steps, download `power.duckdb.zst` from the [state release
 | `powercast/combine.py` | Weights, volatility and calibrated ranges |
 | `powercast/evaluate.py`, `backtest.py` | Accuracy, reliability and practical value |
 | `powercast/forecast.py` | Daily job |
-| `web/`, `report/` | App and report |
+| `app/src/server.ts` | Elysia API: `/api/forecast.json` and `/api/plan` |
+| `app/src/ui/` | React interface with Chakra UI |
+| `report/` | Report source and build |
 
 ## Sources
 

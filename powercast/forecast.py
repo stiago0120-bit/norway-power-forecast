@@ -15,7 +15,7 @@ from .evaluate import I10, I25, I75, I90, Forecasts, assemble, report
 from .features import Panel, load_panel
 
 LOG = Path("forecasts")
-APP_DATA = Path("web/data.json")
+APP_DATA = Path("app/data.json")
 HISTORY_DAYS = 45
 CITIES = ["Oslo", "Kristiansand", "Trondheim", "Tromsø", "Bergen"]
 
