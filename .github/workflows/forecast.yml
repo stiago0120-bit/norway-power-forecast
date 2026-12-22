@@ -1,0 +1,52 @@
+name: Forecast and publish
+
+on:
+  schedule:
+    - cron: "23 6 * * *" # morning: freshest weather before the noon auction
+    - cron: "17 13 * * *" # afternoon: tomorrow's prices are out, forecast the day after
+    - cron: "17 15 * * *" # again, in case prices were late
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["web/**", "powercast/**", ".github/workflows/forecast.yml"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: forecast
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Restore the database
+        run: gh release download state --pattern power.duckdb.zst && zstd -d --rm power.duckdb.zst
+      - name: Forecast
+        run: uv run --no-dev python -m powercast.forecast
+      - name: Save the database
+        run: zstd -q -10 power.duckdb && gh release upload state power.duckdb.zst --clobber
+      - name: Log the forecast
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add forecasts
+          git diff --cached --quiet || (git commit -qm "Log forecast" && git pull -q --rebase && git push -q)
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - id: deploy
+        uses: actions/deploy-pages@v4
