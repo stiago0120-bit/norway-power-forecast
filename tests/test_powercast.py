@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from powercast import forecast
+from powercast import data, forecast
 from powercast.combine import (
     LEVELS,
     STRESSED,
@@ -190,3 +190,23 @@ def test_flexible_saving_and_significance():
 @pytest.mark.parametrize("year,day", [(2024, "03-31"), (2025, "04-20"), (2026, "04-05")])
 def test_easter(year, day):
     assert easter(year) == pd.Timestamp(f"{year}-{day}")
+
+
+def test_input_outages_do_not_stop_the_update(tmp_path, monkeypatch, capsys):
+    ran = []
+
+    def down(*_):
+        raise data.Unavailable("504")
+
+    monkeypatch.setattr(data, "update_norwegian_prices", lambda *_: None)
+    monkeypatch.setattr(data, "update_foreign_prices", down)
+    monkeypatch.setattr(data, "update_reservoirs", down)
+    monkeypatch.setattr(data, "update_weather", lambda *_: ran.append("weather"))
+    data.update(tmp_path / "power.duckdb")
+    assert ran == ["weather"]
+    assert "Neighbouring prices not updated" in capsys.readouterr().out
+
+    # Without Norwegian prices there is nothing to forecast from, so that still fails.
+    monkeypatch.setattr(data, "update_norwegian_prices", down)
+    with pytest.raises(data.Unavailable):
+        data.update(tmp_path / "power.duckdb")

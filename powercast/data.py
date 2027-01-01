@@ -50,6 +50,10 @@ CREATE TABLE IF NOT EXISTS weather (
 """
 
 
+class Unavailable(RuntimeError):
+    """A source kept answering with rate limits or server errors."""
+
+
 def connect(path: Path = DB_PATH, read_only: bool = False) -> duckdb.DuckDBPyConnection:
     con = duckdb.connect(str(path), read_only=read_only)
     con.execute("SET TimeZone = 'Europe/Oslo'")
@@ -72,7 +76,7 @@ def _get(client: httpx.Client, url: str, params: dict | None = None) -> httpx.Re
                     r.raise_for_status()
                 return r
         time.sleep(min(60, 3 * 2**attempt))
-    raise RuntimeError(f"{url} kept failing (last status {r.status_code})")
+    raise Unavailable(f"{url} kept failing (last status {r.status_code})")
 
 
 def _upsert(con: duckdb.DuckDBPyConnection, table: str, frame: pd.DataFrame) -> None:
@@ -219,9 +223,17 @@ def update(path: Path = DB_PATH) -> None:
     tomorrow = datetime.now(OSLO).date() + timedelta(1)
     with connect(path) as con, httpx.Client(timeout=120, follow_redirects=True) as client:
         update_norwegian_prices(con, client, tomorrow)
-        update_foreign_prices(con, client, tomorrow)
-        update_reservoirs(con, client)
-        update_weather(con, client, tomorrow)
+        # These are model inputs only. During an outage the forecast uses what is stored:
+        # load_panel fills the missing days and a later run downloads them.
+        for name, refresh in (
+            ("Neighbouring prices", lambda: update_foreign_prices(con, client, tomorrow)),
+            ("Reservoir levels", lambda: update_reservoirs(con, client)),
+            ("Weather", lambda: update_weather(con, client, tomorrow)),
+        ):
+            try:
+                refresh()
+            except (httpx.TransportError, Unavailable) as error:
+                print(f"::warning::{name} not updated: {error}")
 
 
 if __name__ == "__main__":
